@@ -1,0 +1,3 @@
+fn main() -> Stream(Byte) {
+	write("hello world")
+}
