@@ -2,6 +2,6 @@ fn foo(hey: String) -> String {
 	"foo"
 }
 
-fn main() -> Stream(Byte) {
+fn main(write: Fn(String) -> Stream) -> Stream {
 	write("hello world")
 }

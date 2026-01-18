@@ -1,5 +1,5 @@
 #![allow(dead_code)]
-use std::{env, fs, iter::Peekable, str::Chars};
+use std::{collections::HashMap, env, fs, iter::Peekable, str::Chars};
 
 use itertools::Itertools;
 
@@ -81,11 +81,11 @@ enum InnerExpr {
 
 type Expr = Box<InnerExpr>;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 enum InnerType {
 	String,
 	Stream,
-	Function(Type, Type)
+	Function(Vec<Type>, Type)
 }
 
 type Type = Box<InnerType>;
@@ -97,13 +97,13 @@ struct Function<Expr> {
 	body: Expr
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 enum Scope {
 	Global,
 	Local
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 enum InnerBoundExpr {
 	Var(String, Scope),
 	StringLit(String),
@@ -144,16 +144,30 @@ fn parse_expr<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Expr>
 }
 
 fn parse_type<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Type> {
-	// for now, ignore function types
 	if toks.next_if_eq(&Token::Ident("Stream".to_string())).is_some() {
-		toks.next_if_eq(&Token::OParen)?;
-		toks.next_if_eq(&Token::Ident("Byte".to_string()))?;
-		toks.next_if_eq(&Token::CParen)?;
-		Some(Box::new(InnerType::Stream))
-	} else {
-		toks.next_if_eq(&Token::Ident("String".to_string()))?;
-		Some(Box::new(InnerType::String))
+		return Some(Box::new(InnerType::Stream))
 	}
+	if toks.next_if_eq(&Token::Ident("String".to_string())).is_some() {
+		return Some(Box::new(InnerType::String))
+	}
+	if toks.next_if_eq(&Token::Ident("Fn".to_string())).is_some() {
+		toks.next_if_eq(&Token::OParen)?;
+		let mut param_types = Vec::new();
+		if toks.peek()? != &Token::CParen {
+			let param_type = parse_type(toks)?;
+			param_types.push(param_type);
+			while toks.peek()? != &Token::CParen {
+				toks.next_if_eq(&Token::Comma)?;
+				let param_type = parse_type(toks)?;
+				param_types.push(param_type);
+			}
+		}
+		toks.next_if_eq(&Token::CParen)?;
+		toks.next_if_eq(&Token::RArrow)?;
+		let rettype = parse_type(toks)?;
+		return Some(Box::new(InnerType::Function(param_types, rettype)))
+	}
+	None
 }
 
 fn parse_function<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Function<Expr>> {
@@ -234,8 +248,7 @@ fn resolve_expr_names(expr: &Expr, globals: &[String], locals: &[(String, Type)]
 
 fn resolve_names(program: Program<Expr>) -> Result<Program<BoundExpr>, String> {
 	let mut resolved_functions = Vec::new();
-	let mut globals: Vec<String> = program.functions.iter().map(|function| function.name.to_string()).collect();
-	globals.push("write".to_string());
+	let globals: Vec<String> = program.functions.iter().map(|function| function.name.to_string()).collect();
 	for function in program.functions.into_iter() {
 		let locals = &function.params;
 		let resolved_body = resolve_expr_names(&function.body, &globals, locals)?;
@@ -249,30 +262,84 @@ fn resolve_names(program: Program<Expr>) -> Result<Program<BoundExpr>, String> {
 	Ok(Program { functions: resolved_functions })
 }
 
+#[derive(Debug, PartialEq, Eq, Clone)]
+enum Value {
+	BuiltinWrite,
+	String(String),
+	Stream,
+	Function(Vec<(String, Type)>, Type, BoundExpr)
+}
+
+fn execute_expr(expr: &BoundExpr, globals: &Vec<Function<BoundExpr>>, locals: &HashMap<String, Value>) -> Result<Value, String> {
+	match &**expr {
+		InnerBoundExpr::Var(name, scope) => {
+			if *scope == Scope::Local {
+				Ok(locals.get(name).unwrap().clone())
+			} else {
+				// Todo: support globals
+				Err("error: unsupported operation".to_string())
+			}
+		},
+		InnerBoundExpr::StringLit(lit) => Ok(Value::String(lit.to_string())),
+		InnerBoundExpr::Call(callee, args) => {
+			let callee_value = execute_expr(callee, globals, locals)?;
+			if let Value::BuiltinWrite = callee_value {
+				if args.len() < 1 {
+					return Err("error: not enough arguments".to_string())
+				}
+				if args.len() > 1 {
+					return Err("error: too many arguments".to_string())
+				}
+				let arg_value = execute_expr(&args[0], globals, locals)?;
+				let Value::String(message) = arg_value else {
+					return Err("error: expected string".to_string())
+				};
+				print!("{message}");
+				return Ok(Value::Stream)
+			}
+			
+			let Value::Function(params, _, body) = callee_value else {
+				return Err("error: call on non-function value".to_string())
+			};
+			if args.len() < params.len() {
+				return Err("error: not enough arguments".to_string())
+			}
+			if args.len() > params.len() {
+				return Err("error: too many arguments".to_string())
+			}
+			let mut new_locals = HashMap::new();
+			for (arg, param) in args.iter().zip(params) {
+				let arg_value = execute_expr(arg, globals, locals)?;
+				new_locals.insert(param.0.to_string(), arg_value);
+			}
+			let body_value = execute_expr(&body, globals, &new_locals)?;
+			Ok(body_value)
+		},
+	}
+}
+
 fn execute_program(program: Program<BoundExpr>) -> Result<(), String> {
 	let Some(main) = program.functions.iter().find(|func| func.name == "main") else {
 		return Err("error: missing main function".to_string())
 	};
-	if !main.params.is_empty() || *main.rettype != InnerType::Stream {
+	if main.params.is_empty() {
+		return Err("error: main not enough parameters, found 0, expected 1".to_string())
+	}
+	if main.params.len() > 1 {
+		let nb_params = main.params.len();
+		return Err(format!("error: main too many parameters, found {nb_params}, expected 1"))
+	}
+	if &*main.params[0].1 != &InnerType::Function(vec![Box::new(InnerType::String)], Box::new(InnerType::Stream)) || *main.rettype != InnerType::Stream {
 		return Err("error: main has a non-conformant signature".to_string())
 	}
-	let expr = &*main.body;
-	let InnerBoundExpr::Call(callee, args) = expr else {
-		return Err("error: invalid statement".to_string())
-	};
-	if **callee != InnerBoundExpr::Var("write".to_string(), Scope::Global) {
-		return Err(format!("error: {callee:?}: unknown function"))
-	}
-	if args.is_empty() {
-		return Err("error: not enough arguments".to_string())
-	}
-	if args.len() > 1 {
-		return Err("error: too many arguments".to_string())
-	}
-	let InnerBoundExpr::StringLit(ref message) = *args[0] else {
-		return Err("error: wrong argument type (expected string)".to_string())
-	};
-	print!("{message}");
+
+	let globals = &program.functions;
+	let mut locals = HashMap::new();
+	locals.insert(
+		main.params[0].0.clone(),
+		Value::BuiltinWrite
+	);
+	execute_expr(&main.body, globals, &locals)?;
 	Ok(())
 }
 
