@@ -1,7 +1,7 @@
-fn foo(hey: String) -> String {
-	"foo"
+fn foo(message: String, print: Fn(String) -> Stream) -> String {
+	print(message)
 }
 
 fn main(write: Fn(String) -> Stream) -> Stream {
-	write("hello world")
+	foo("passing around a builtin :)", write)
 }

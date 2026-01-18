@@ -90,11 +90,17 @@ enum InnerType {
 
 type Type = Box<InnerType>;
 
+#[derive(Debug, PartialEq, Eq, Clone)]
 struct Function<Expr> {
-	name: String,
 	params: Vec<(String, Type)>,
 	rettype: Type,
 	body: Expr
+}
+
+#[derive(Debug, PartialEq, Eq, Clone)]
+struct FunctionDefinition<Expr> {
+	name: String,
+	function: Function<Expr>
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -113,7 +119,7 @@ enum InnerBoundExpr {
 type BoundExpr = Box<InnerBoundExpr>;
 
 struct Program<Expr> {
-	functions: Vec<Function<Expr>>
+	functions: HashMap<String, Function<Expr>>
 }
 
 fn parse_expr<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Expr> {
@@ -170,7 +176,7 @@ fn parse_type<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Type>
 	None
 }
 
-fn parse_function<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Function<Expr>> {
+fn parse_function<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<FunctionDefinition<Expr>> {
 	toks.next_if_eq(&Token::Ident("fn".to_string()))?;
 	let Token::Ident(name) = toks.peek()? else { return None };
 	let name = name.to_string();
@@ -200,20 +206,22 @@ fn parse_function<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<F
 	toks.next_if_eq(&Token::OBrace)?;
 	let body = parse_expr(toks)?;
 	toks.next_if_eq(&Token::CBrace)?;
-	Some(Function {
+	Some(FunctionDefinition {
 		name,
-		params,
-		rettype,
-		body
+		function: Function {
+			params,
+			rettype,
+			body
+		}
 	})
 }
 
 fn parse_program(tokens: Vec<Token>) -> Option<Program<Expr>> {
 	let mut toks = tokens.into_iter().peekable();
-	let mut functions = Vec::new();
+	let mut functions = HashMap::new();
 	while let Some(_) = toks.peek() {
-		let function = parse_function(&mut toks)?;
-		functions.push(function);
+		let fundef = parse_function(&mut toks)?;
+		functions.insert(fundef.name, fundef.function);
 	}
 	Some(Program {
 		functions
@@ -247,13 +255,12 @@ fn resolve_expr_names(expr: &Expr, globals: &[String], locals: &[(String, Type)]
 }
 
 fn resolve_names(program: Program<Expr>) -> Result<Program<BoundExpr>, String> {
-	let mut resolved_functions = Vec::new();
-	let globals: Vec<String> = program.functions.iter().map(|function| function.name.to_string()).collect();
-	for function in program.functions.into_iter() {
+	let mut resolved_functions = HashMap::new();
+	let globals: Vec<String> = program.functions.iter().map(|(name, _)| name.to_string()).collect();
+	for (fun_name, function) in program.functions.into_iter() {
 		let locals = &function.params;
 		let resolved_body = resolve_expr_names(&function.body, &globals, locals)?;
-		resolved_functions.push(Function::<BoundExpr> {
-			name: function.name,
+		resolved_functions.insert(fun_name, Function::<BoundExpr> {
 			params: function.params,
 			rettype: function.rettype,
 			body: resolved_body,
@@ -267,17 +274,17 @@ enum Value {
 	BuiltinWrite,
 	String(String),
 	Stream,
-	Function(Vec<(String, Type)>, Type, BoundExpr)
+	Function(Function<BoundExpr>)
 }
 
-fn execute_expr(expr: &BoundExpr, globals: &Vec<Function<BoundExpr>>, locals: &HashMap<String, Value>) -> Result<Value, String> {
+fn execute_expr(expr: &BoundExpr, globals: &HashMap<String, Function<BoundExpr>>, locals: &HashMap<String, Value>) -> Result<Value, String> {
 	match &**expr {
 		InnerBoundExpr::Var(name, scope) => {
 			if *scope == Scope::Local {
 				Ok(locals.get(name).unwrap().clone())
 			} else {
-				// Todo: support globals
-				Err("error: unsupported operation".to_string())
+				let function = globals.get(name).unwrap();
+				Ok(Value::Function(function.clone()))
 			}
 		},
 		InnerBoundExpr::StringLit(lit) => Ok(Value::String(lit.to_string())),
@@ -298,7 +305,7 @@ fn execute_expr(expr: &BoundExpr, globals: &Vec<Function<BoundExpr>>, locals: &H
 				return Ok(Value::Stream)
 			}
 			
-			let Value::Function(params, _, body) = callee_value else {
+			let Value::Function(Function{ params, rettype: _, body }) = callee_value else {
 				return Err("error: call on non-function value".to_string())
 			};
 			if args.len() < params.len() {
@@ -319,7 +326,7 @@ fn execute_expr(expr: &BoundExpr, globals: &Vec<Function<BoundExpr>>, locals: &H
 }
 
 fn execute_program(program: Program<BoundExpr>) -> Result<(), String> {
-	let Some(main) = program.functions.iter().find(|func| func.name == "main") else {
+	let Some(main) = program.functions.get("main") else {
 		return Err("error: missing main function".to_string())
 	};
 	if main.params.is_empty() {
