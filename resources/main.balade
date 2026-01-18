@@ -1,4 +1,4 @@
-fn foo() -> String {
+fn foo(hey: String) -> String {
 	"foo"
 }
 

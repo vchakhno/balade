@@ -13,6 +13,7 @@ enum Token {
 	CBrace,
 	RArrow,
 	Comma,
+	Colon,
 	Error
 }
 
@@ -41,6 +42,7 @@ fn tokenize(source: &str) -> Vec<Token> {
 			'{' => {chars.next(); Token::OBrace},
 			'}' => {chars.next(); Token::CBrace},
 			',' => {chars.next(); Token::Comma},
+			':' => {chars.next(); Token::Colon},
 			'-' => {
 				chars.next();
 				if let Some('>') = chars.peek() {
@@ -79,6 +81,7 @@ enum InnerExpr {
 
 type Expr = Box<InnerExpr>;
 
+#[derive(Debug, PartialEq, Eq)]
 enum InnerType {
 	String,
 	Stream,
@@ -144,7 +147,25 @@ fn parse_function<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<F
 	let name = name.to_string();
 	toks.next();
 	toks.next_if_eq(&Token::OParen)?;
-	// For now, don't parse params
+	let mut params = Vec::new();
+	if toks.peek()? != &Token::CParen {
+		let Token::Ident(param_name) = toks.peek()? else { return None };
+		let param_name = param_name.to_string();
+		toks.next();
+		toks.next_if_eq(&Token::Colon)?;
+		println!("Here");
+		let param_type = parse_type(toks)?;
+		params.push((param_name, param_type));
+		while toks.peek()? != &Token::CParen {
+			toks.next_if_eq(&Token::Comma)?;
+			let Token::Ident(param_name) = toks.peek()? else { return None };
+			let param_name = param_name.to_string();
+			toks.next();
+			toks.next_if_eq(&Token::Colon)?;
+			let param_type = parse_type(toks)?;
+			params.push((param_name, param_type));
+		}
+	}
 	toks.next_if_eq(&Token::CParen)?;
 	toks.next_if_eq(&Token::RArrow)?;
 	let rettype = parse_type(toks)?;
@@ -153,7 +174,7 @@ fn parse_function<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<F
 	toks.next_if_eq(&Token::CBrace)?;
 	Some(Function {
 		name,
-		params: Vec::new(),
+		params,
 		rettype,
 		body
 	})
@@ -175,6 +196,9 @@ fn execute_program(program: Program) -> Result<(), String> {
 	let Some(main) = program.functions.iter().find(|func| func.name == "main") else {
 		return Err("error: missing main function".to_string())
 	};
+	if !main.params.is_empty() || *main.rettype != InnerType::Stream {
+		return Err("error: main has a non-conformant signature".to_string())
+	}
 	let expr = &*main.body;
 	let InnerExpr::Call(callee, args) = expr else {
 		return Err("error: invalid statement".to_string())
