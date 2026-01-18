@@ -72,7 +72,7 @@ fn tokenize(source: &str) -> Vec<Token> {
 enum InnerExpr {
 	Var(String),
 	StringLit(String),
-	Call(Vec<Box<InnerExpr>>)
+	Call(Box<InnerExpr>, Vec<Box<InnerExpr>>)
 }
 
 type Expr = Box<InnerExpr>;
@@ -92,7 +92,7 @@ fn parse_expr<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Expr>
 	// Single argument for now
 	let arg = parse_expr(toks)?;
 	toks.next_if_eq(&Token::CParen)?;
-	Some(Box::new(InnerExpr::Call(vec![var, arg])))
+	Some(Box::new(InnerExpr::Call(var, vec![arg])))
 }
 
 fn parse_program(tokens: Vec<Token>) -> Option<Expr> {
@@ -107,11 +107,29 @@ fn parse_program(tokens: Vec<Token>) -> Option<Expr> {
 	Some(body)
 }
 
+fn execute_program(program: Expr) -> Result<(), String> {
+	let expr = &*program;
+	let InnerExpr::Call(callee, args) = expr else {
+		return Err("error: invalid statement".to_string())
+	};
+	if **callee != InnerExpr::Var("write".to_string()) {
+		return Err(format!("error: {callee:?}: unknown function"))
+	}
+	if args.len() != 1 {
+		return Err("error: too many arguments".to_string())
+	}
+	let InnerExpr::StringLit(ref message) = *args[0] else {
+		return Err("error: wrong argument type (expected string)".to_string())
+	};
+	print!("{message}");
+	Ok(())
+}
+
 fn main() -> Result<(), String> {
-	let file_path = env::args().nth(1).expect("error: missing source path argument");
+	let file_path = env::args().nth(1).ok_or("error: missing source path argument")?;
 	let contents = fs::read_to_string(file_path).map_err(|e| format!("error: bad path: {e}"))?;
 	let tokens = tokenize(&contents);
 	let program = parse_program(tokens).ok_or("error: invalid syntax")?;
-	print!("{program:?}");
+	execute_program(program)?;
 	Ok(())
 }
