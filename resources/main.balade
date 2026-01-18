@@ -1,3 +1,7 @@
+fn foo() -> String {
+	"foo"
+}
+
 fn main() -> Stream(Byte) {
 	write("hello world")
 }

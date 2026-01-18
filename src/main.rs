@@ -74,10 +74,29 @@ fn tokenize(source: &str) -> Vec<Token> {
 enum InnerExpr {
 	Var(String),
 	StringLit(String),
-	Call(Box<InnerExpr>, Vec<Box<InnerExpr>>)
+	Call(Expr, Vec<Expr>)
 }
 
 type Expr = Box<InnerExpr>;
+
+enum InnerType {
+	String,
+	Stream,
+	Function(Type, Type)
+}
+
+type Type = Box<InnerType>;
+
+struct Function {
+	name: String,
+	params: Vec<(String, Type)>,
+	rettype: Type,
+	body: Expr
+}
+
+struct Program {
+	functions: Vec<Function>
+}
 
 fn parse_expr<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Expr> {
 	if let Token::StringLit(lit) = toks.peek()? {
@@ -106,20 +125,57 @@ fn parse_expr<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Expr>
 	Some(Box::new(InnerExpr::Call(var, args)))
 }
 
-fn parse_program(tokens: Vec<Token>) -> Option<Expr> {
-	let mut toks = tokens.into_iter().peekable();
-	for header_tok in tokenize("fn main() -> Stream(Byte) {") {
-		toks.next_if_eq(&header_tok)?;
+fn parse_type<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Type> {
+	// for now, ignore function types
+	if toks.next_if_eq(&Token::Ident("Stream".to_string())).is_some() {
+		toks.next_if_eq(&Token::OParen)?;
+		toks.next_if_eq(&Token::Ident("Byte".to_string()))?;
+		toks.next_if_eq(&Token::CParen)?;
+		Some(Box::new(InnerType::Stream))
+	} else {
+		toks.next_if_eq(&Token::Ident("String".to_string()))?;
+		Some(Box::new(InnerType::String))
 	}
-	let body = parse_expr(&mut toks)?;
-	for footer_tok in tokenize("}") {
-		toks.next_if_eq(&footer_tok)?;
-	}
-	Some(body)
 }
 
-fn execute_program(program: Expr) -> Result<(), String> {
-	let expr = &*program;
+fn parse_function<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Function> {
+	toks.next_if_eq(&Token::Ident("fn".to_string()))?;
+	let Token::Ident(name) = toks.peek()? else { return None };
+	let name = name.to_string();
+	toks.next();
+	toks.next_if_eq(&Token::OParen)?;
+	// For now, don't parse params
+	toks.next_if_eq(&Token::CParen)?;
+	toks.next_if_eq(&Token::RArrow)?;
+	let rettype = parse_type(toks)?;
+	toks.next_if_eq(&Token::OBrace)?;
+	let body = parse_expr(toks)?;
+	toks.next_if_eq(&Token::CBrace)?;
+	Some(Function {
+		name,
+		params: Vec::new(),
+		rettype,
+		body
+	})
+}
+
+fn parse_program(tokens: Vec<Token>) -> Option<Program> {
+	let mut toks = tokens.into_iter().peekable();
+	let mut functions = Vec::new();
+	while let Some(_) = toks.peek() {
+		let function = parse_function(&mut toks)?;
+		functions.push(function);
+	}
+	Some(Program {
+		functions
+	})
+}
+
+fn execute_program(program: Program) -> Result<(), String> {
+	let Some(main) = program.functions.iter().find(|func| func.name == "main") else {
+		return Err("error: missing main function".to_string())
+	};
+	let expr = &*main.body;
 	let InnerExpr::Call(callee, args) = expr else {
 		return Err("error: invalid statement".to_string())
 	};
