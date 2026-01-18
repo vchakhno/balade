@@ -3,7 +3,7 @@ use std::{env, fs, iter::Peekable, str::Chars};
 
 use itertools::Itertools;
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 enum Token {
 	Ident(String),
 	StringLit(String),
@@ -68,9 +68,50 @@ fn tokenize(source: &str) -> Vec<Token> {
 	tokens
 }
 
-fn main() {
-	let file_path = env::args().nth(1).expect("no source file path");
-	let contents = fs::read_to_string(file_path).expect("Should have been able to read the file");
+#[derive(Debug, PartialEq, Eq)]
+enum InnerExpr {
+	Var(String),
+	StringLit(String),
+	Call(Vec<Box<InnerExpr>>)
+}
+
+type Expr = Box<InnerExpr>;
+
+fn parse_expr<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Expr> {
+	if let Token::StringLit(lit) = toks.peek()? {
+		let lit = lit.to_string();
+		toks.next();
+		return Some(Box::new(InnerExpr::StringLit(lit)));
+	}
+	let Token::Ident(var) = toks.peek()? else { return None };
+	let var = Box::new(InnerExpr::Var(var.to_string()));
+	toks.next();
+	if toks.next_if_eq(&Token::OParen).is_none() {
+		return Some(var);
+	}
+	// Single argument for now
+	let arg = parse_expr(toks)?;
+	toks.next_if_eq(&Token::CParen)?;
+	Some(Box::new(InnerExpr::Call(vec![var, arg])))
+}
+
+fn parse_program(tokens: Vec<Token>) -> Option<Expr> {
+	let mut toks = tokens.into_iter().peekable();
+	for header_tok in tokenize("fn main() -> Stream(Byte) {") {
+		toks.next_if_eq(&header_tok)?;
+	}
+	let body = parse_expr(&mut toks)?;
+	for footer_tok in tokenize("}") {
+		toks.next_if_eq(&footer_tok)?;
+	}
+	Some(body)
+}
+
+fn main() -> Result<(), String> {
+	let file_path = env::args().nth(1).expect("error: missing source path argument");
+	let contents = fs::read_to_string(file_path).map_err(|e| format!("error: bad path: {e}"))?;
 	let tokens = tokenize(&contents);
-	print!("{tokens:?}")
+	let program = parse_program(tokens).ok_or("error: invalid syntax")?;
+	print!("{program:?}");
+	Ok(())
 }
