@@ -1,4 +1,4 @@
-fn foo(message: String, print: Fn(String) -> Stream) -> String {
+fn foo(message: String, print: Fn(String) -> Stream) -> Stream {
 	print(message)
 }
 
