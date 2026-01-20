@@ -25,7 +25,7 @@ fn parse_string_lit(chars: &mut Peekable<Chars<'_>>) -> Option<String> {
 }
 
 fn parse_ident(chars: &mut Peekable<Chars<'_>>) -> String {
-	chars.peeking_take_while(|c| c.is_alphabetic()).collect()
+	chars.peeking_take_while(|c| c.is_alphabetic() || *c == '_' || *c == '-' ).collect()
 }
 
 pub fn tokenize(source: &str) -> Vec<Token> {
