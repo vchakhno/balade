@@ -1,0 +1,5 @@
+[ ] let bindings
+[ ] fundef cycle detection
+[ ] polymorphism (type parameters)
+[ ] more builtins
+[ ] proper errors
