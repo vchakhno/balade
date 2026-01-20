@@ -1,0 +1,143 @@
+use std::{collections::HashMap, iter::Peekable};
+use super::Token;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum InnerExpr {
+	Var(String),
+	StringLit(String),
+	Call(Expr, Vec<Expr>)
+}
+
+pub type Expr = Box<InnerExpr>;
+
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub enum InnerType {
+	String,
+	Stream,
+	Function(Vec<Type>, Type)
+}
+
+pub type Type = Box<InnerType>;
+
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct Function<Expr> {
+	pub params: Vec<(String, Type)>,
+	pub rettype: Type,
+	pub body: Expr
+}
+
+#[derive(Debug, PartialEq, Eq, Clone)]
+struct FunctionDefinition<Expr> {
+	name: String,
+	function: Function<Expr>
+}
+
+pub struct Program<Expr> {
+	pub functions: HashMap<String, Function<Expr>>
+}
+
+fn parse_expr<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Expr> {
+	if let Token::StringLit(lit) = toks.peek()? {
+		let lit = lit.to_string();
+		toks.next();
+		return Some(Box::new(InnerExpr::StringLit(lit)));
+	}
+	let Token::Ident(var) = toks.peek()? else { return None };
+	let var = Box::new(InnerExpr::Var(var.to_string()));
+	toks.next();
+	if toks.next_if_eq(&Token::OParen).is_none() {
+		return Some(var);
+	}
+	let mut args = Vec::new();
+	// '(' [ expr ( ',' expr )* ] ')'
+	if toks.peek()? != &Token::CParen {
+		let arg = parse_expr(toks)?;
+		args.push(arg);
+		while toks.peek()? != &Token::CParen {
+			toks.next_if_eq(&Token::Comma)?;
+			let arg = parse_expr(toks)?;
+			args.push(arg);
+		}
+	}
+	toks.next_if_eq(&Token::CParen)?;
+	Some(Box::new(InnerExpr::Call(var, args)))
+}
+
+fn parse_type<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Type> {
+	if toks.next_if_eq(&Token::Ident("Stream".to_string())).is_some() {
+		return Some(Box::new(InnerType::Stream))
+	}
+	if toks.next_if_eq(&Token::Ident("String".to_string())).is_some() {
+		return Some(Box::new(InnerType::String))
+	}
+	if toks.next_if_eq(&Token::Ident("Fn".to_string())).is_some() {
+		toks.next_if_eq(&Token::OParen)?;
+		let mut param_types = Vec::new();
+		if toks.peek()? != &Token::CParen {
+			let param_type = parse_type(toks)?;
+			param_types.push(param_type);
+			while toks.peek()? != &Token::CParen {
+				toks.next_if_eq(&Token::Comma)?;
+				let param_type = parse_type(toks)?;
+				param_types.push(param_type);
+			}
+		}
+		toks.next_if_eq(&Token::CParen)?;
+		toks.next_if_eq(&Token::RArrow)?;
+		let rettype = parse_type(toks)?;
+		return Some(Box::new(InnerType::Function(param_types, rettype)))
+	}
+	None
+}
+
+fn parse_function<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<FunctionDefinition<Expr>> {
+	toks.next_if_eq(&Token::Ident("fn".to_string()))?;
+	let Token::Ident(name) = toks.peek()? else { return None };
+	let name = name.to_string();
+	toks.next();
+	toks.next_if_eq(&Token::OParen)?;
+	let mut params = Vec::new();
+	if toks.peek()? != &Token::CParen {
+		let Token::Ident(param_name) = toks.peek()? else { return None };
+		let param_name = param_name.to_string();
+		toks.next();
+		toks.next_if_eq(&Token::Colon)?;
+		let param_type = parse_type(toks)?;
+		params.push((param_name, param_type));
+		while toks.peek()? != &Token::CParen {
+			toks.next_if_eq(&Token::Comma)?;
+			let Token::Ident(param_name) = toks.peek()? else { return None };
+			let param_name = param_name.to_string();
+			toks.next();
+			toks.next_if_eq(&Token::Colon)?;
+			let param_type = parse_type(toks)?;
+			params.push((param_name, param_type));
+		}
+	}
+	toks.next_if_eq(&Token::CParen)?;
+	toks.next_if_eq(&Token::RArrow)?;
+	let rettype = parse_type(toks)?;
+	toks.next_if_eq(&Token::OBrace)?;
+	let body = parse_expr(toks)?;
+	toks.next_if_eq(&Token::CBrace)?;
+	Some(FunctionDefinition {
+		name,
+		function: Function {
+			params,
+			rettype,
+			body
+		}
+	})
+}
+
+pub fn parse_program(tokens: Vec<Token>) -> Option<Program<Expr>> {
+	let mut toks = tokens.into_iter().peekable();
+	let mut functions = HashMap::new();
+	while let Some(_) = toks.peek() {
+		let fundef = parse_function(&mut toks)?;
+		functions.insert(fundef.name, fundef.function);
+	}
+	Some(Program {
+		functions
+	})
+}
