@@ -1,7 +1,10 @@
-fn foo(message: String, print: Fn(String) -> Stream) -> Stream {
-	print(message)
+fn print_world(output: Stream, print: Fn(Stream, String) -> Stream) -> Stream {
+	print(output, " world")
 }
 
-fn main(write: Fn(String) -> Stream) -> Stream {
-	foo("passing around a builtin :)", write)
+fn main(stdout: Stream, write: Fn(Stream, String) -> Stream) -> Stream {
+	print_world(
+		write(stdout, "hello"),
+		write
+	)
 }

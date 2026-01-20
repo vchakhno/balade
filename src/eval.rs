@@ -3,6 +3,7 @@ use super::{BoundExpr, InnerBoundExpr, Function, InnerType, Scope, Program};
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 enum Value {
+	BuiltinStdout,
 	BuiltinWrite,
 	String(String),
 	Stream,
@@ -23,13 +24,13 @@ fn execute_expr(expr: &BoundExpr, globals: &HashMap<String, Function<BoundExpr>>
 		InnerBoundExpr::Call(callee, args) => {
 			let callee_value = execute_expr(callee, globals, locals)?;
 			if let Value::BuiltinWrite = callee_value {
-				if args.len() < 1 {
+				if args.len() < 2 {
 					return Err("error: not enough arguments".to_string())
 				}
-				if args.len() > 1 {
+				if args.len() > 2 {
 					return Err("error: too many arguments".to_string())
 				}
-				let arg_value = execute_expr(&args[0], globals, locals)?;
+				let arg_value = execute_expr(&args[1], globals, locals)?;
 				let Value::String(message) = arg_value else {
 					return Err("error: expected string".to_string())
 				};
@@ -61,14 +62,17 @@ pub fn execute_program(program: Program<BoundExpr>) -> Result<(), String> {
 	let Some(main) = program.functions.get("main") else {
 		return Err("error: missing main function".to_string())
 	};
-	if main.params.is_empty() {
-		return Err("error: main not enough parameters, found 0, expected 1".to_string())
+	let nb_params = main.params.len();
+	if nb_params < 2 {
+		return Err(format!("error: main not enough parameters, found {nb_params}, expected 2"))
 	}
-	if main.params.len() > 1 {
-		let nb_params = main.params.len();
-		return Err(format!("error: main too many parameters, found {nb_params}, expected 1"))
+	if nb_params > 2 {
+		return Err(format!("error: main too many parameters, found {nb_params}, expected 2"))
 	}
-	if &*main.params[0].1 != &InnerType::Function(vec![Box::new(InnerType::String)], Box::new(InnerType::Stream)) || *main.rettype != InnerType::Stream {
+	if &*main.params[0].1 != &InnerType::Stream
+		|| &*main.params[1].1 != &InnerType::Function(vec![Box::new(InnerType::Stream), Box::new(InnerType::String)], Box::new(InnerType::Stream))
+		|| *main.rettype != InnerType::Stream
+	{
 		return Err("error: main has a non-conformant signature".to_string())
 	}
 
@@ -76,6 +80,10 @@ pub fn execute_program(program: Program<BoundExpr>) -> Result<(), String> {
 	let mut locals = HashMap::new();
 	locals.insert(
 		main.params[0].0.clone(),
+		Value::BuiltinStdout
+	);
+	locals.insert(
+		main.params[1].0.clone(),
 		Value::BuiltinWrite
 	);
 	execute_expr(&main.body, globals, &locals)?;
