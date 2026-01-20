@@ -1,0 +1,7 @@
+fn hanging() -> Stream {
+	hanging()
+}
+
+fn main(stdout: Stream, write: Fn(Stream, String) -> Stream) -> Stream {
+	hanging()
+}
