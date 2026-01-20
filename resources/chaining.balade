@@ -1,5 +1,5 @@
 fn print_world(output: Stream, print: Fn(Stream, String) -> Stream) -> Stream {
-	print(output, " world")
+	print(output, " world!\n")
 }
 
 fn main(stdout: Stream, write: Fn(Stream, String) -> Stream) -> Stream {

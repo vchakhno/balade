@@ -19,8 +19,30 @@ pub enum Token {
 
 fn parse_string_lit(chars: &mut Peekable<Chars<'_>>) -> Option<String> {
 	chars.next_if_eq(&'"')?;
-	let lit = chars.peeking_take_while(|&c| c != '"').collect();
-	chars.next_if_eq(&'"')?;
+	let mut lit = String::new();
+	while *chars.peek()? != '"' {
+		if *chars.peek()? != '\\' {
+			lit.push(chars.next()?);
+			continue;
+		}
+		// Support for \", \\, \n, \t
+		chars.next();
+		match *chars.peek()? {
+			'"' => lit.push(chars.next()?),
+			'\\' => lit.push(chars.next()?),
+			'n' => {
+				lit.push('\n');
+				chars.next();
+			},
+			't' => {
+				lit.push('\t');
+				chars.next();
+			},
+			// Todo: error for bad escape sequence
+			_ => None?
+		}
+	}
+	chars.next();
 	Some(lit)
 }
 
