@@ -1,0 +1,9 @@
+fn force-eval(a: Stream, b: String) -> String { b }
+
+fn side-effect(stdout: Stream, write: Fn(Stream, String) -> Stream) -> String {
+	force-eval(write(stdout, "evil side effect!\n"), "good main effect\n")
+}
+
+fn main(stdout: Stream, write: Fn(Stream, String) -> Stream) -> Stream {
+	write(stdout, side-effect(stdout, write))
+}

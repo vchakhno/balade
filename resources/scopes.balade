@@ -1,0 +1,6 @@
+fn main(stdout: Stream, write: Fn(Stream, String) -> Stream) -> Stream {
+	let print = write;
+	let output = stdout;
+	let message = "Let bindings woohoo!\n";
+	print(output, message)
+}

@@ -1,10 +1,12 @@
 fn side-effects(stdout: Stream, write: Fn(Stream, String) -> Stream) -> String {
-	let _ = write(stdout, "hello");
-	let _ = write(stdout, " world!\n");
-	""
+	let unused = write(stdout, "EVIL SIDE EFFECT!\n");
+	"totally innocuous message"
 }
 
 fn main(stdout: Stream, write: Fn(Stream, String) -> Stream) -> Stream {
-	let _ = side-effects(stdout, write);
-	stdout
+	let message = side-effects(stdout, write);
+	let stdout = write(stdout, "Nothing should be printed before this\n");
+	let stdout = write(stdout, "Custom message: ");
+	let stdout = write(stdout, message);
+	write(stdout, "\n")
 }
