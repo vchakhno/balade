@@ -30,6 +30,11 @@ fn infer_type(expr: &BoundExpr, globals: &HashMap<String, Function<BoundExpr>>, 
 			}
 			Ok(ret_type)
 		},
+		InnerBoundExpr::Let(_, val, expr) => {
+			// Infer type of val to check coherency, but discard it since we cannot bind var yet
+			let _ = infer_type(val, globals, locals)?;
+			infer_type(expr, globals, locals)
+		}
 	}
 }
 
@@ -81,6 +86,11 @@ fn check_expr_type(expr: &BoundExpr, globals: &HashMap<String, Function<BoundExp
 				Err(format!("error: call returns {ret_type:?} instead of the expected {expected_type:?}"))
 			}
 		},
+		InnerBoundExpr::Let(_, val, expr) => {
+			// Infer type of val to check coherency, but discard it since we cannot bind var yet
+			let _ = infer_type(val, globals, locals)?;
+			check_expr_type(expr, globals, locals, expected_type)
+		}
 	}
 }
 

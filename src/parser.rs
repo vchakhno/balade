@@ -5,7 +5,8 @@ use super::Token;
 pub enum InnerExpr {
 	Var(String),
 	StringLit(String),
-	Call(Expr, Vec<Expr>)
+	Call(Expr, Vec<Expr>),
+	Let(String, Expr, Expr)
 }
 
 pub type Expr = Box<InnerExpr>;
@@ -36,6 +37,16 @@ pub struct Program<Expr> {
 	pub functions: HashMap<String, Function<Expr>>
 }
 
+fn parse_let<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Expr> {
+	toks.next();
+	let Token::Ident(var) = toks.next()? else { return None };
+	toks.next_if_eq(&Token::Equal)?;
+	let value = parse_expr(toks)?;
+	toks.next_if_eq(&Token::Semicolon)?;
+	let expr = parse_expr(toks)?;
+	Some(Box::new(InnerExpr::Let(var, value, expr)))
+}
+
 fn parse_expr<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Expr> {
 	if let Token::StringLit(lit) = toks.peek()? {
 		let lit = lit.to_string();
@@ -43,6 +54,9 @@ fn parse_expr<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Expr>
 		return Some(Box::new(InnerExpr::StringLit(lit)));
 	}
 	let Token::Ident(var) = toks.peek()? else { return None };
+	if var == "let" {
+		return parse_let(toks);
+	}
 	let var = Box::new(InnerExpr::Var(var.to_string()));
 	toks.next();
 	if toks.next_if_eq(&Token::OParen).is_none() {

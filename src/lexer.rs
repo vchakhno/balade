@@ -12,6 +12,8 @@ pub enum Token {
 	OBrace,
 	CBrace,
 	RArrow,
+	Equal,
+	Semicolon,
 	Comma,
 	Colon,
 	Error
@@ -63,6 +65,8 @@ pub fn tokenize(source: &str) -> Vec<Token> {
 			')' => {chars.next(); Token::CParen},
 			'{' => {chars.next(); Token::OBrace},
 			'}' => {chars.next(); Token::CBrace},
+			'=' => {chars.next(); Token::Equal}
+			';' => {chars.next(); Token::Semicolon}
 			',' => {chars.next(); Token::Comma},
 			':' => {chars.next(); Token::Colon},
 			'-' => {

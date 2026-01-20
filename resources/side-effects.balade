@@ -1,0 +1,10 @@
+fn side-effects(stdout: Stream, write: Fn(Stream, String) -> Stream) -> String {
+	let _ = write(stdout, "hello");
+	let _ = write(stdout, " world!\n");
+	""
+}
+
+fn main(stdout: Stream, write: Fn(Stream, String) -> Stream) -> Stream {
+	let _ = side-effects(stdout, write);
+	stdout
+}

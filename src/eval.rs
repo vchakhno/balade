@@ -55,6 +55,13 @@ fn execute_expr(expr: &BoundExpr, globals: &HashMap<String, Function<BoundExpr>>
 			let body_value = execute_expr(&body, globals, &new_locals)?;
 			Ok(body_value)
 		},
+		InnerBoundExpr::Let(_, val, expr) => {
+			// Eval var even tough val may not be used*
+			// /!\ produces side effects
+			// (*and currently cannot)
+			let _ = execute_expr(val, globals, locals)?;
+			execute_expr(expr, globals, locals)
+		}
 	}
 }
 

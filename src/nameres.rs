@@ -11,7 +11,8 @@ pub enum Scope {
 pub enum InnerBoundExpr {
 	Var(String, Scope),
 	StringLit(String),
-	Call(BoundExpr, Vec<BoundExpr>)
+	Call(BoundExpr, Vec<BoundExpr>),
+	Let(String, BoundExpr, BoundExpr)
 }
 
 pub type BoundExpr = Box<InnerBoundExpr>;
@@ -40,6 +41,11 @@ fn resolve_expr_names(expr: &Expr, globals: &[String], locals: &[(String, Type)]
 			}
 			Ok(Box::new(InnerBoundExpr::Call(callee, resolved_args)))
 		},
+		InnerExpr::Let(var, val, expr) => {
+			let bound_val = resolve_expr_names(&val, globals, locals)?;
+			let bound_expr = resolve_expr_names(&expr, globals, locals)?;
+			Ok(Box::new(InnerBoundExpr::Let(var.to_string(), bound_val, bound_expr)))
+		}
 	}
 }
 
