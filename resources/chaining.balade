@@ -3,8 +3,6 @@ fn print_world(output: Stream, print: Fn(Stream, String) -> Stream) -> Stream {
 }
 
 fn main(stdout: Stream, write: Fn(Stream, String) -> Stream) -> Stream {
-	print_world(
-		write(stdout, "hello"),
-		write
-	)
+	let stdout = write(stdout, "hello");
+	print_world(stdout, write)
 }

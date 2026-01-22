@@ -1,0 +1,3 @@
+fn main(stdout: Stream, write: Fn(Stream, String) -> Stream) -> Stream {
+	write(stdout, "hello world!\n")
+}
