@@ -1,0 +1,11 @@
+fn poly-apply(T: Type, v: T, f: Fn(Type as T, T) -> T) -> T {
+	f(t)
+}
+
+fn poly-id(T: Type, v: T) -> T {
+	t
+}
+
+fn main(stdout: Stream, write: Fn(String, Stream) -> Stream) -> Stream {
+	write(stdout, poly-apply(String, "hi from poly apply!\n",poly-id))
+}

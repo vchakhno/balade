@@ -1,5 +1,19 @@
 [x] let bindings
+[x] polymorphism (type parameters)
+	in parsing:
+		x add types as arguments. An ExprOrType can be ambiguous until typechecking.
+		x remove builtin type checks, check them during nameres with a global type context. Keep types as UnboundType::TypeVar() or UnboundType::Function()
+		x add polyfun parsing, ie. check for `Type as ...`.
+	in nameres:
+		- add types to param scope
+		- do nameres on types too (for when they're in the type context)
+		- for ambiguous, bind depending on the definition
+	in typeck:
+		- add types to param scope
+		- match on boundExprOrType
+	in eval:
+		- maybe push as ZST? or filter out types?
+
 [ ] fundef cycle detection
-[ ] polymorphism (type parameters)
 [ ] more builtins
 [ ] proper errors

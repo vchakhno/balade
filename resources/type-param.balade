@@ -1,0 +1,8 @@
+fn poly-id(T: Type, value: T) -> T {
+	value
+}
+
+fn main(stdout: Stream, write: Fn(String, Stream) -> Stream) -> Stream {
+	let stdout = write(stdout, poly-id(String, "Polymorphic identity on String"));
+	write(poly-id(Stream), "Polymorphic identity on Stream")
+}
