@@ -1,0 +1,11 @@
+fn foo(T: Type, f: Fn(Type as A) -> T) -> T {
+	f(String)
+}
+
+fn bar(_: Type) -> String {
+	"hey!\n"
+}
+
+fn main(stdout: Stream, write: Fn(String, Stream) -> Stream) -> Stream {
+	write(stdout, foo(String, bar))
+}

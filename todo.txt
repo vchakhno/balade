@@ -5,9 +5,8 @@
 		x remove builtin type checks, check them during nameres with a global type context. Keep types as UnboundType::TypeVar() or UnboundType::Function()
 		x add polyfun parsing, ie. check for `Type as ...`.
 	in nameres:
-		- add types to param scope
-		- do nameres on types too (for when they're in the type context)
-		- for ambiguous, bind depending on the definition
+		x add type params to param types, return type, body
+		x add type params to polyfunc types
 	in typeck:
 		- add types to param scope
 		- match on boundExprOrType
@@ -17,3 +16,9 @@
 [ ] fundef cycle detection
 [ ] more builtins
 [ ] proper errors
+
+
+What do we need?
+A vec of strings for the type params.
+We can try to resolve each polyfun type with this context, and pop on exit?
+When resolving a polyfun type, count the number of additions and drain them on exit

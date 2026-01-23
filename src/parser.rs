@@ -5,17 +5,29 @@ use super::Token;
 pub enum InnerExpr {
 	Var(String),
 	StringLit(String),
-	Call(Expr, Vec<Expr>),
+	Call(Expr, Vec<ExprOrType>),
 	Let(String, Expr, Expr)
 }
 
 pub type Expr = Box<InnerExpr>;
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum ExprOrType {
+	Expr(Expr),
+	Type(Type),
+	Ambiguous(String),
+}
+
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub enum FunctionTypeParam {
+	Param(Type),
+	TypeParam(String)
+}
+
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum InnerType {
-	String,
-	Stream,
-	Function(Vec<Type>, Type)
+	TypeVar(String),
+	Function(Vec<FunctionTypeParam>, Type)
 }
 
 pub type Type = Box<InnerType>;
@@ -47,6 +59,40 @@ fn parse_let<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Expr> 
 	Some(Box::new(InnerExpr::Let(var, value, expr)))
 }
 
+fn parse_expr_or_type<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<ExprOrType> {
+	if Token::Ident("Fn".to_string()) == *toks.peek()? {
+		return Some(ExprOrType::Type(parse_type(toks)?));
+	}
+	if let Token::StringLit(lit) = toks.peek()? {
+		let lit = lit.to_string();
+		toks.next();
+		return Some(ExprOrType::Expr(Box::new(InnerExpr::StringLit(lit))));
+	}
+	let Token::Ident(var) = toks.peek()? else { return None };
+	let var = var.to_string();
+	if var == "let" {
+		return Some(ExprOrType::Expr(parse_let(toks)?));
+	}
+	toks.next();
+	if toks.next_if_eq(&Token::OParen).is_none() {
+		return Some(ExprOrType::Ambiguous(var));
+	}
+	let callee = Box::new(InnerExpr::Var(var));
+	let mut args = Vec::new();
+	// '(' [ expr ( ',' expr )* ] ')'
+	if toks.peek()? != &Token::CParen {
+		let arg = parse_expr_or_type(toks)?;
+		args.push(arg);
+		while toks.peek()? != &Token::CParen {
+			toks.next_if_eq(&Token::Comma)?;
+			let arg = parse_expr_or_type(toks)?;
+			args.push(arg);
+		}
+	}
+	toks.next_if_eq(&Token::CParen)?;
+	Some(ExprOrType::Expr(Box::new(InnerExpr::Call(callee, args))))
+}
+
 fn parse_expr<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Expr> {
 	if let Token::StringLit(lit) = toks.peek()? {
 		let lit = lit.to_string();
@@ -65,11 +111,11 @@ fn parse_expr<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Expr>
 	let mut args = Vec::new();
 	// '(' [ expr ( ',' expr )* ] ')'
 	if toks.peek()? != &Token::CParen {
-		let arg = parse_expr(toks)?;
+		let arg = parse_expr_or_type(toks)?;
 		args.push(arg);
 		while toks.peek()? != &Token::CParen {
 			toks.next_if_eq(&Token::Comma)?;
-			let arg = parse_expr(toks)?;
+			let arg = parse_expr_or_type(toks)?;
 			args.push(arg);
 		}
 	}
@@ -77,22 +123,28 @@ fn parse_expr<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Expr>
 	Some(Box::new(InnerExpr::Call(var, args)))
 }
 
+fn parse_function_type_param<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<FunctionTypeParam> {
+	if *toks.peek()? == Token::Ident("Type".to_string()) {
+		toks.next();
+		toks.next_if_eq(&Token::Ident("as".to_string()))?;
+		let Token::Ident(type_var) = toks.peek()? else { None? };
+		let type_var = type_var.to_string();
+		toks.next();
+		return Some(FunctionTypeParam::TypeParam(type_var))
+	}
+	Some(FunctionTypeParam::Param(parse_type(toks)?))
+}
+
 fn parse_type<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Type> {
-	if toks.next_if_eq(&Token::Ident("Stream".to_string())).is_some() {
-		return Some(Box::new(InnerType::Stream))
-	}
-	if toks.next_if_eq(&Token::Ident("String".to_string())).is_some() {
-		return Some(Box::new(InnerType::String))
-	}
 	if toks.next_if_eq(&Token::Ident("Fn".to_string())).is_some() {
 		toks.next_if_eq(&Token::OParen)?;
 		let mut param_types = Vec::new();
 		if toks.peek()? != &Token::CParen {
-			let param_type = parse_type(toks)?;
+			let param_type = parse_function_type_param(toks)?;
 			param_types.push(param_type);
 			while toks.peek()? != &Token::CParen {
 				toks.next_if_eq(&Token::Comma)?;
-				let param_type = parse_type(toks)?;
+				let param_type = parse_function_type_param(toks)?;
 				param_types.push(param_type);
 			}
 		}
@@ -101,7 +153,10 @@ fn parse_type<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Type>
 		let rettype = parse_type(toks)?;
 		return Some(Box::new(InnerType::Function(param_types, rettype)))
 	}
-	None
+	let Token::Ident(type_var) = toks.peek()? else { None? };
+	let type_var = type_var.to_string();
+	toks.next();
+	Some(Box::new(InnerType::TypeVar(type_var.to_string())))
 }
 
 fn parse_function<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<FunctionDefinition<Expr>> {

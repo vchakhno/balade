@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use super::{Expr, InnerExpr, Type, Program, Function};
+use super::{Expr, InnerExpr, ExprOrType, Type, InnerType, Program, FunctionTypeParam};
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum Scope {
@@ -9,19 +9,70 @@ pub enum Scope {
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
+pub enum BoundExprOrType {
+	Expr(BoundExpr),
+	Type(BoundType),
+}
+
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub enum InnerBoundExpr {
 	Var(String, Scope),
 	StringLit(String),
-	Call(BoundExpr, Vec<BoundExpr>),
+	Call(BoundExpr, Vec<BoundExprOrType>),
 	Let(String, BoundExpr, BoundExpr)
 }
 
 pub type BoundExpr = Box<InnerBoundExpr>;
 
+#[derive(Debug, PartialEq, Eq, Clone)]
 struct Scopes<'a> {
 	globals: &'a [String],
-	params: &'a [(String, Type)],
-	locals: Vec<String>
+	params: &'a [BoundParam],
+	locals: Vec<String>,
+	local_types: Vec<String>
+}
+
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub enum BoundFunctionTypeParam {
+	Param(BoundType),
+	TypeParam(String)
+}
+
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub enum InnerBoundType {
+	String,
+	Stream,
+	TypeParam(String),
+	Function(Vec<BoundFunctionTypeParam>, BoundType)
+}
+
+pub type BoundType = Box<InnerBoundType>;
+
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub enum BoundParam {
+	Param(String, BoundType),
+	TypeParam(String)
+}
+
+pub struct BoundParams(Vec<BoundParam>);
+pub struct TypeScope(Vec<String>);
+
+fn resolve_expr_or_type_names(expr: &ExprOrType, scopes: &mut Scopes<'_>) -> Result<BoundExprOrType, String> {
+	match &*expr {
+		ExprOrType::Expr(expr) => Ok(BoundExprOrType::Expr(resolve_expr_names(&expr, scopes)?)),
+		ExprOrType::Type(typ) => Ok(BoundExprOrType::Type(resolve_type_names(typ, &mut scopes.local_types)?)),
+		ExprOrType::Ambiguous(name) => {
+			if name == "String" {
+				Ok(BoundExprOrType::Type(Box::new(InnerBoundType::String)))
+			} else if name == "Stream" {
+				Ok(BoundExprOrType::Type(Box::new(InnerBoundType::Stream)))
+			} else if scopes.local_types.iter().rev().find(|tname| *tname == name).is_some() {
+				Ok(BoundExprOrType::Type(Box::new(InnerBoundType::TypeParam(name.to_string()))))
+			} else {
+				Ok(BoundExprOrType::Expr(resolve_expr_names(&Box::new(InnerExpr::Var(name.to_string())), scopes)?))
+			}
+		}
+	}
 }
 
 fn resolve_expr_names(expr: &Expr, scopes: &mut Scopes<'_>) -> Result<BoundExpr, String> {
@@ -30,7 +81,10 @@ fn resolve_expr_names(expr: &Expr, scopes: &mut Scopes<'_>) -> Result<BoundExpr,
 			if scopes.locals.iter().rev().find(|local_name| *local_name == name).is_some() {
 				return Ok(Box::new(InnerBoundExpr::Var(name.to_string(), Scope::Local)))
 			}
-			if scopes.params.iter().find(|(param_name, _)| param_name == name).is_some() {
+			if scopes.params.iter().find(|param| {
+				let BoundParam::Param(pname, _) = param else { return false };
+				pname == name
+			}).is_some() {
 				return Ok(Box::new(InnerBoundExpr::Var(name.to_string(), Scope::Param)))
 			}
 			if scopes.globals.iter().find(|global_name| *global_name == name).is_some() {
@@ -45,7 +99,7 @@ fn resolve_expr_names(expr: &Expr, scopes: &mut Scopes<'_>) -> Result<BoundExpr,
 			let callee = resolve_expr_names(&callee, scopes)?;
 			let mut resolved_args = Vec::new();
 			for arg in args.iter() {
-				let resolved_arg = resolve_expr_names(arg, scopes)?;
+				let resolved_arg = resolve_expr_or_type_names(arg, scopes)?;
 				resolved_args.push(resolved_arg);
 			}
 			Ok(Box::new(InnerBoundExpr::Call(callee, resolved_args)))
@@ -60,18 +114,78 @@ fn resolve_expr_names(expr: &Expr, scopes: &mut Scopes<'_>) -> Result<BoundExpr,
 	}
 }
 
-pub fn resolve_names(program: Program<Expr>) -> Result<Program<BoundExpr>, String> {
+fn resolve_type_names(typ: &Type, type_scope: &mut Vec<String>) -> Result<BoundType, String> {
+	match &**typ {
+		InnerType::TypeVar(name) => {
+			if name == "String" {
+				Ok(Box::new(InnerBoundType::String))
+			} else if name == "Stream" {
+				Ok(Box::new(InnerBoundType::Stream))
+			} else if type_scope.iter().rev().find(|tname| *tname == name).is_some() {
+				Ok(Box::new(InnerBoundType::TypeParam(name.to_string())))
+			} else {
+				Err(format!("unknown type name: {name}"))?
+			}
+		}
+		InnerType::Function(param_types, rettype) => {
+			let mut bound_param_types = Vec::new();
+			let mut new_type_params = 0;
+			for param_type in param_types.into_iter() {
+				if let FunctionTypeParam::TypeParam(name) = param_type {
+					type_scope.push(name.to_string());
+					new_type_params += 1;
+					bound_param_types.push(BoundFunctionTypeParam::TypeParam(name.to_string()));
+				} else if let FunctionTypeParam::Param(ptype) = param_type {
+					let bound_ptype = resolve_type_names(&ptype, type_scope)?;
+					bound_param_types.push(BoundFunctionTypeParam::Param(bound_ptype));
+				}
+			}
+			let bound_rettype = resolve_type_names(&rettype, type_scope)?;
+			type_scope.drain((type_scope.len() - new_type_params)..);
+			Ok(Box::new(InnerBoundType::Function(bound_param_types, bound_rettype)))
+		}
+	}
+}
+
+pub fn resolve_function_params(params: &[(String, Type)]) -> Result<(BoundParams, TypeScope), String> {
+	let mut bound_params = Vec::new();
+	let mut type_scope = Vec::new();
+	for (name, ptype) in params.into_iter() {
+		if **ptype == InnerType::TypeVar("Type".to_string()) {
+			type_scope.push(name.to_string());
+			bound_params.push(BoundParam::TypeParam(name.to_string()));
+		} else {
+			let bound_ptype = resolve_type_names(ptype, &mut type_scope)?;
+			bound_params.push(BoundParam::Param(name.to_string(), bound_ptype));
+		}
+	}
+	Ok((BoundParams(bound_params), TypeScope(type_scope)))
+}
+
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct BoundFunction {
+	pub params: Vec<BoundParam>,
+	pub rettype: BoundType,
+	pub body: BoundExpr
+}
+
+pub struct BoundProgram {
+	pub functions: HashMap<String, BoundFunction>
+}
+
+pub fn resolve_names(program: Program<Expr>) -> Result<BoundProgram, String> {
 	let mut resolved_functions = HashMap::new();
 	let globals: Vec<String> = program.functions.iter().map(|(name, _)| name.to_string()).collect();
 	for (fun_name, function) in program.functions.into_iter() {
-		let params = &function.params;
-		let mut scopes = Scopes {globals: &globals, params, locals: Vec::new()};
-		let resolved_body = resolve_expr_names(&function.body, &mut scopes)?;
-		resolved_functions.insert(fun_name, Function::<BoundExpr> {
-			params: function.params,
-			rettype: function.rettype,
-			body: resolved_body,
+		let (bound_params, mut type_scope) = resolve_function_params(&function.params)?;
+		let bound_rettype = resolve_type_names(&function.rettype, &mut type_scope.0)?;
+		let mut scopes = Scopes {globals: &globals, params: &bound_params.0, locals: Vec::new(), local_types: type_scope.0};
+		let bound_body = resolve_expr_names(&function.body, &mut scopes)?;
+		resolved_functions.insert(fun_name, BoundFunction {
+			params: bound_params.0,
+			rettype: bound_rettype,
+			body: bound_body,
 		});
 	}
-	Ok(Program { functions: resolved_functions })
+	Ok(BoundProgram { functions: resolved_functions })
 }
