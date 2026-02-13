@@ -48,4 +48,25 @@ mod tests {
 		let _ = resolve_names(program)?;
 		Ok(())
 	}
+
+	#[test]
+	fn poly_apply_nameres() -> Result<(), String> {
+		let source = r#"
+			fn poly-apply(T: Type, v: T, f: Fn(Type as T, T) -> T) -> T {
+				f(T, v)
+			}
+
+			fn poly-id(T: Type, v: T) -> T {
+				v
+			}
+
+			fn main(stdout: Stream, write: Fn(Stream, String) -> Stream) -> Stream {
+				write(stdout, poly-apply(String, "hi from poly apply!\n", poly-id))
+			}
+		"#;
+		let tokens = tokenize(source);
+		let program = parse_program(tokens).ok_or("error: invalid syntax")?;
+		let _ = resolve_names(program)?;
+		Ok(())
+	}
 }
