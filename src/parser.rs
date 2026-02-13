@@ -1,6 +1,8 @@
 use std::{collections::HashMap, iter::Peekable};
 use super::Token;
 
+/// `InnerExpr` represents an expression as it is parsed.
+/// Variables may not exist and call arguments may be of the wrong arity or type.
 #[derive(Debug, PartialEq, Eq)]
 pub enum InnerExpr {
 	Var(String),
@@ -11,6 +13,11 @@ pub enum InnerExpr {
 
 pub type Expr = Box<InnerExpr>;
 
+/// `ExprOrType` represents terms that are arguments to a call, as they are parsed.
+/// Because arguments can be either types (for type params) or expressions (for normal params),
+/// both should be parsed.
+/// Lone variables cannot be disambiguated by syntax alone and are thus ambigous, until nameres.
+/// Variables may not exist and call arguments may be of the wrong arity or type.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ExprOrType {
 	Expr(Expr),
@@ -18,12 +25,22 @@ pub enum ExprOrType {
 	Ambiguous(String),
 }
 
+/// `FunctionTypeParam` represents a param of a function type.
+/// (And NOT the type param of a function)
+/// Todo: change to a clearer name
+/// Note that parameters in a function types do not have a name,
+/// unless they're type parameters in which case their type is known to be Type
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum FunctionTypeParam {
 	Param(Type),
 	TypeParam(String)
 }
 
+/// `InnerType` represents a type as it is parsed.
+/// TypeVar represents any type refered to by name.
+/// This includes both types introduced by a type parameter, and builtin types.
+/// Type variables may not be declared.
+/// Todo: check unicity of type parameter names
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum InnerType {
 	TypeVar(String),
@@ -32,6 +49,8 @@ pub enum InnerType {
 
 pub type Type = Box<InnerType>;
 
+/// `Function` represents a function as it is parsed
+/// Todo: check unicity of param names
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Function<Expr> {
 	pub params: Vec<(String, Type)>,
