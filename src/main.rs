@@ -26,3 +26,26 @@ fn main() -> Result<(), String> {
 	// execute_program(bound_program)?;
 	Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn poly_id_nameres() -> Result<(), String> {
+		let source = r#"
+			fn poly-id(T: Type, value: T) -> T {
+				value
+			}
+
+			fn main(stdout: Stream, write: Fn(String, Stream) -> Stream) -> Stream {
+				let stdout = write(stdout, poly-id(String, "Polymorphic identity on String"));
+				write(poly-id(Stream), "Polymorphic identity on Stream")
+			}
+		"#;
+		let tokens = tokenize(source);
+		let program = parse_program(tokens).ok_or("error: invalid syntax")?;
+		let _ = resolve_names(program)?;
+		Ok(())
+	}
+}
