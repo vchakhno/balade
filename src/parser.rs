@@ -109,7 +109,7 @@ fn parse_expr<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Expr>
 		return Some(var);
 	}
 	let mut args = Vec::new();
-	// '(' [ expr ( ',' expr )* ] ')'
+	// '(' [ expr_or_type ( ',' expr_or_type )* ] ')'
 	if toks.peek()? != &Token::CParen {
 		let arg = parse_expr_or_type(toks)?;
 		args.push(arg);
