@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use super::{Expr, InnerExpr, ExprOrType, Type, InnerType, Program, FunctionTypeParam};
 
+/// `Scope` refers to the scope a variable has been declared in
+/// Local refers to let bindings.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum Scope {
 	Global,
@@ -8,12 +10,17 @@ pub enum Scope {
 	Local
 }
 
+// `BoundExprOrType` is the bound variant of `ExprOrType`.
+// That is, it represents a term in argument position.
+// Name resolution transforms ambiguous terms to either type variables, variables, or marks them undeclared.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum BoundExprOrType {
 	Expr(BoundExpr),
 	Type(BoundType),
 }
 
+/// `InnerBoundExpr` is the bound variant of `InnerExpr`.
+/// All variables are bound, that is, they're associated to a specific scope (although not a specific declaration).
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum InnerBoundExpr {
 	Var(String, Scope),
@@ -24,6 +31,10 @@ pub enum InnerBoundExpr {
 
 pub type BoundExpr = Box<InnerBoundExpr>;
 
+// `Scopes` refers to the variables declared in each scope.
+// The scope is mutated whenever a new binding is introduced.
+// Locals are divided into values and types.
+// Note that local_types currently refer to types declared by type params in the function signature.
 #[derive(Debug, PartialEq, Eq, Clone)]
 struct Scopes<'a> {
 	globals: &'a [String],
@@ -32,12 +43,24 @@ struct Scopes<'a> {
 	local_types: Vec<String>
 }
 
+// `BoundFunctionTypeParam` is the bound variant of `FunctionTypeParam`.
+// It represents the a parameter of a function type (and NOT a type param of a function), after name resolution
+// Todo: change to a clearer name
+// Name resolution checks type names and binds builtin types.
+// 
+// `Param`` represents a normal parameter, `TypeParam` represents a type parameter
+// (And not a parameter type!)
+// The difference is that params in a function type do not have a name, only a type.
+// While type parameters introduce a name, and are all of type `Type`, which doesn't need to be stored.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum BoundFunctionTypeParam {
 	Param(BoundType),
 	TypeParam(String)
 }
 
+// `InnerBoundType` is the bound variant of `InnerType`
+// It represents a type whose names have been checked and in which builtin types are bound.
+// Todo: add `Type` as a builtin type.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum InnerBoundType {
 	String,
@@ -48,15 +71,26 @@ pub enum InnerBoundType {
 
 pub type BoundType = Box<InnerBoundType>;
 
+// `BoundParam` represents a bound param.
+// It distinguishes between params and type params, because they're parsed separately,
+// live in different contexts, and `Type` is not considered an actual type yet.
+// The difference with normal params is that type names are checked.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum BoundParam {
 	Param(String, BoundType),
 	TypeParam(String)
 }
 
+// `BoundParams` represents a function's parameters, once the types names are checked.
 pub struct BoundParams(Vec<BoundParam>);
+// `TypeScope` represents a context in which newly declared types (from type parameters) are added.
+// Type names are searched first from the type scope, then from the builtins.
+// This typescope is used while parsing param types and return type.
+// Then the function bodies use `Scopes` instead.
 pub struct TypeScope(Vec<String>);
 
+// Resolves names in call arguments, which could be ambiguous given a single identifier.
+// For ambiguous terms, nameres assigns them a definite meaning (either expr or type).
 fn resolve_expr_or_type_names(expr: &ExprOrType, scopes: &mut Scopes<'_>) -> Result<BoundExprOrType, String> {
 	match &*expr {
 		ExprOrType::Expr(expr) => Ok(BoundExprOrType::Expr(resolve_expr_names(&expr, scopes)?)),
@@ -162,6 +196,8 @@ pub fn resolve_function_params(params: &[(String, Type)]) -> Result<(BoundParams
 	Ok((BoundParams(bound_params), TypeScope(type_scope)))
 }
 
+// `BoundFunction` is the bound variant of `Function`.
+// Param type names, return type names, variables and type names in the body are all checked.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct BoundFunction {
 	pub params: Vec<BoundParam>,
@@ -169,6 +205,7 @@ pub struct BoundFunction {
 	pub body: BoundExpr
 }
 
+// `BoundProgram` is the bound variant of `Program`.
 pub struct BoundProgram {
 	pub functions: HashMap<String, BoundFunction>
 }
