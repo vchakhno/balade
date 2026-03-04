@@ -60,11 +60,12 @@ pub enum BoundFunTypeParam {
 // `InnerBoundType` is the bound variant of `InnerType`
 // It represents a type whose names have been checked and in which builtin types are bound.
 // Todo: add `Type` as a builtin type.
+// Note that TypeName here refers to a type in the current context.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum InnerBoundType {
 	String,
 	Stream,
-	TypeParam(String),
+	TypeName(String),
 	Function(Vec<BoundFunTypeParam>, BoundType)
 }
 
@@ -100,7 +101,7 @@ fn resolve_expr_or_type_names(expr: &ExprOrType, scopes: &mut Scopes<'_>) -> Res
 			} else if name == "Stream" {
 				Ok(BoundExprOrType::Type(Box::new(InnerBoundType::Stream)))
 			} else if scopes.local_types.iter().rev().find(|tname| *tname == name).is_some() {
-				Ok(BoundExprOrType::Type(Box::new(InnerBoundType::TypeParam(name.to_string()))))
+				Ok(BoundExprOrType::Type(Box::new(InnerBoundType::TypeName(name.to_string()))))
 			} else {
 				Ok(BoundExprOrType::Expr(resolve_expr_names(&Box::new(InnerExpr::Var(name.to_string())), scopes)?))
 			}
@@ -155,7 +156,7 @@ fn resolve_type_names(typ: &Type, type_scope: &mut Vec<String>) -> Result<BoundT
 			} else if name == "Stream" {
 				Ok(Box::new(InnerBoundType::Stream))
 			} else if type_scope.iter().rev().find(|tname| *tname == name).is_some() {
-				Ok(Box::new(InnerBoundType::TypeParam(name.to_string())))
+				Ok(Box::new(InnerBoundType::TypeName(name.to_string())))
 			} else {
 				Err(format!("unknown type name: {name}"))?
 			}
