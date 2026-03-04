@@ -5,7 +5,7 @@ mod lexer;
 use lexer::{tokenize, Token};
 
 mod parser;
-use parser::{parse_program, Expr, InnerExpr, ExprOrType, Type, InnerType, Program, FunctionTypeParam};
+use parser::{parse_program, Expr, InnerExpr, ExprOrType, Type, InnerType, Program, FunTypeParam};
 
 mod nameres;
 use nameres::{/* BoundExpr, InnerBoundExpr, Scope,*/ resolve_names};

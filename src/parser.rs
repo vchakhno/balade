@@ -25,13 +25,12 @@ pub enum ExprOrType {
 	Ambiguous(String),
 }
 
-/// `FunctionTypeParam` represents a param of a function type.
+/// `FunTypeParam` represents a param of a function type.
 /// (And NOT the type param of a function)
-/// Todo: change to a clearer name
 /// Note that parameters in a function types do not have a name,
 /// unless they're type parameters in which case their type is known to be Type
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub enum FunctionTypeParam {
+pub enum FunTypeParam {
 	Param(Type),
 	TypeParam(String)
 }
@@ -44,7 +43,7 @@ pub enum FunctionTypeParam {
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum InnerType {
 	TypeVar(String),
-	Function(Vec<FunctionTypeParam>, Type)
+	Function(Vec<FunTypeParam>, Type)
 }
 
 pub type Type = Box<InnerType>;
@@ -142,16 +141,16 @@ fn parse_expr<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Expr>
 	Some(Box::new(InnerExpr::Call(var, args)))
 }
 
-fn parse_function_type_param<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<FunctionTypeParam> {
+fn parse_function_type_param<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<FunTypeParam> {
 	if *toks.peek()? == Token::Ident("Type".to_string()) {
 		toks.next();
 		toks.next_if_eq(&Token::Ident("as".to_string()))?;
 		let Token::Ident(type_var) = toks.peek()? else { None? };
 		let type_var = type_var.to_string();
 		toks.next();
-		return Some(FunctionTypeParam::TypeParam(type_var))
+		return Some(FunTypeParam::TypeParam(type_var))
 	}
-	Some(FunctionTypeParam::Param(parse_type(toks)?))
+	Some(FunTypeParam::Param(parse_type(toks)?))
 }
 
 fn parse_type<I: Iterator<Item = Token>>(toks: &mut Peekable<I>) -> Option<Type> {

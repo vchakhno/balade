@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use super::{Expr, InnerExpr, ExprOrType, Type, InnerType, Program, FunctionTypeParam};
+use super::{Expr, InnerExpr, ExprOrType, Type, InnerType, Program, FunTypeParam};
 
 /// `Scope` refers to the scope a variable has been declared in
 /// Local refers to let bindings.
@@ -43,9 +43,8 @@ struct Scopes<'a> {
 	local_types: Vec<String>
 }
 
-// `BoundFunctionTypeParam` is the bound variant of `FunctionTypeParam`.
+// `BoundFunTypeParam` is the bound variant of `FunTypeParam`.
 // It represents the a parameter of a function type (and NOT a type param of a function), after name resolution
-// Todo: change to a clearer name
 // Name resolution checks type names and binds builtin types.
 // 
 // `Param`` represents a normal parameter, `TypeParam` represents a type parameter
@@ -53,7 +52,7 @@ struct Scopes<'a> {
 // The difference is that params in a function type do not have a name, only a type.
 // While type parameters introduce a name, and are all of type `Type`, which doesn't need to be stored.
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub enum BoundFunctionTypeParam {
+pub enum BoundFunTypeParam {
 	Param(BoundType),
 	TypeParam(String)
 }
@@ -66,7 +65,7 @@ pub enum InnerBoundType {
 	String,
 	Stream,
 	TypeParam(String),
-	Function(Vec<BoundFunctionTypeParam>, BoundType)
+	Function(Vec<BoundFunTypeParam>, BoundType)
 }
 
 pub type BoundType = Box<InnerBoundType>;
@@ -165,13 +164,13 @@ fn resolve_type_names(typ: &Type, type_scope: &mut Vec<String>) -> Result<BoundT
 			let mut bound_param_types = Vec::new();
 			let mut new_type_params = 0;
 			for param_type in param_types.into_iter() {
-				if let FunctionTypeParam::TypeParam(name) = param_type {
+				if let FunTypeParam::TypeParam(name) = param_type {
 					type_scope.push(name.to_string());
 					new_type_params += 1;
-					bound_param_types.push(BoundFunctionTypeParam::TypeParam(name.to_string()));
-				} else if let FunctionTypeParam::Param(ptype) = param_type {
+					bound_param_types.push(BoundFunTypeParam::TypeParam(name.to_string()));
+				} else if let FunTypeParam::Param(ptype) = param_type {
 					let bound_ptype = resolve_type_names(&ptype, type_scope)?;
-					bound_param_types.push(BoundFunctionTypeParam::Param(bound_ptype));
+					bound_param_types.push(BoundFunTypeParam::Param(bound_ptype));
 				}
 			}
 			let bound_rettype = resolve_type_names(&rettype, type_scope)?;
