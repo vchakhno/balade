@@ -57,6 +57,13 @@ pub enum BoundFunTypeParam {
 	TypeParam(String)
 }
 
+// `BoundFunType` is a function type whose param types and return types had their names resolved.
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct BoundFunType {
+	pub param_types: Vec<BoundFunTypeParam>,
+	pub return_type: BoundType
+}
+
 // `InnerBoundType` is the bound variant of `InnerType`
 // It represents a type whose names have been checked and in which builtin types are bound.
 // Todo: add `Type` as a builtin type.
@@ -66,7 +73,7 @@ pub enum InnerBoundType {
 	String,
 	Stream,
 	TypeName(String),
-	Function(Vec<BoundFunTypeParam>, BoundType)
+	Function(BoundFunType)
 }
 
 pub type BoundType = Box<InnerBoundType>;
@@ -176,7 +183,8 @@ fn resolve_type_names(typ: &Type, type_scope: &mut Vec<String>) -> Result<BoundT
 			}
 			let bound_rettype = resolve_type_names(&rettype, type_scope)?;
 			type_scope.drain((type_scope.len() - new_type_params)..);
-			Ok(Box::new(InnerBoundType::Function(bound_param_types, bound_rettype)))
+			let fun_type = BoundFunType { param_types: bound_param_types, return_type: bound_rettype };
+			Ok(Box::new(InnerBoundType::Function(fun_type)))
 		}
 	}
 }

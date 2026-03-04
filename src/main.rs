@@ -8,10 +8,20 @@ mod parser;
 use parser::{parse_program, Expr, InnerExpr, ExprOrType, Type, InnerType, Program, FunTypeParam};
 
 mod nameres;
-use nameres::{/* BoundExpr, InnerBoundExpr, Scope,*/ resolve_names};
+use nameres::{
+	BoundFunction,
+	BoundType,
+	BoundFunType,
+	BoundParam,
+	BoundProgram,
+	BoundExpr,
+	InnerBoundType,
+	BoundFunTypeParam,
+	resolve_names
+};
 
-// mod typeck;
-// use typeck::{check_types};
+mod typeck;
+use typeck::{check_types};
 
 // mod eval;
 // use eval::{execute_program};
@@ -21,8 +31,8 @@ fn main() -> Result<(), String> {
 	let contents = fs::read_to_string(file_path).map_err(|e| format!("error: bad path: {e}"))?;
 	let tokens = tokenize(&contents);
 	let program = parse_program(tokens).ok_or("error: invalid syntax")?;
-	let _ = resolve_names(program)?;
-	// check_types(&bound_program)?;
+	let bound_program = resolve_names(program)?;
+	check_types(&bound_program)?;
 	// execute_program(bound_program)?;
 	Ok(())
 }
